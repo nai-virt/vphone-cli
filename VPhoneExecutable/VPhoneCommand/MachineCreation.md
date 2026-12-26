@@ -96,4 +96,4 @@ let bundle = try VPhoneMachineCreator.create(
    with CLI independent creation, template build and a boot-free clone.
    Compare machine settings and boot behavior, allowing fresh identities.
 
-Only step 1 is implemented in this change.
+Steps 1–3 are implemented in `VPhoneCoreKit`, `FirmwarePatcher`, `VPhoneCreationKit`, and `VPhoneCommand`.
