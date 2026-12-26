@@ -4,6 +4,7 @@ import FirmwarePatcher
 import Foundation
 import VPhoneArchiveKit
 import VPhoneCoreKit
+import VPhoneCreationKit
 import VPhonePatchKit
 
 // MARK: - Command group

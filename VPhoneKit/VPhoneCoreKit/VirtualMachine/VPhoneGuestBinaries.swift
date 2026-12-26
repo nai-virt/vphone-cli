@@ -28,16 +28,15 @@ public enum VPhoneGuestBinaries {
     /// running image's own location rather than anything on `PATH` — so this
     /// finds the binaries that were built beside this one, not whatever else is
     /// on the machine.
-    public static func directories() -> [URL] {
-        let resources = VPhoneResources.resolve()
-        return [
+    public static func directories(resources: VPhoneResources = .resolve()) -> [URL] {
+        [
             resources.guestResources,
             resources.base.appendingPathComponent(".build/guest"),
         ]
     }
 
-    public static func resolve(_ name: String) throws -> URL {
-        let searched = directories()
+    public static func resolve(_ name: String, resources: VPhoneResources = .resolve()) throws -> URL {
+        let searched = directories(resources: resources)
         for directory in searched {
             let candidate = directory.appendingPathComponent(name)
             if FileManager.default.fileExists(atPath: candidate.path) {

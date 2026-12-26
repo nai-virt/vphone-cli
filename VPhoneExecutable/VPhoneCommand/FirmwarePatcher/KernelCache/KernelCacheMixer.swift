@@ -103,17 +103,17 @@ public final class KernelCacheMixer {
     /// The recipe for the research board kernelcache `restoreDir` restores
     /// with. `fw prepare` asks, so a cloudOS no recipe covers is refused before
     /// anything is patched.
-    public static func recipe(forRestoreTree restoreDir: URL) throws -> KernelCacheBase {
-        try KernelCacheMixer(recipes: .locate(), verbose: false).base(for: input(forRestoreTree: restoreDir))
+    public static func recipe(forRestoreTree restoreDir: URL, resources: VPhoneResources = .resolve()) throws -> KernelCacheBase {
+        try KernelCacheMixer(recipes: .locate(resources: resources), verbose: false).base(for: input(forRestoreTree: restoreDir))
     }
 
     /// Throws what `mix` would for `restoreDir`, without building anything.
     /// `vm create` asks as soon as `fw prepare` finds the recipe, not at
     /// `fw patch` after the restores. Under sudo the mix is built first, as
     /// the invoking user (`fw kernelcache --kernelcache`), as Launchpad does.
-    public static func checkMixable(restoreTree restoreDir: URL) throws {
+    public static func checkMixable(restoreTree restoreDir: URL, resources: VPhoneResources = .resolve()) throws {
         let input = try Self.input(forRestoreTree: restoreDir)
-        let mixer = try KernelCacheMixer(recipes: .locate(), verbose: false)
+        let mixer = try KernelCacheMixer(recipes: .locate(resources: resources), verbose: false)
         let state = try mixer.state(for: input)
         guard state != .mixed else { return }
         guard geteuid() != 0 else {

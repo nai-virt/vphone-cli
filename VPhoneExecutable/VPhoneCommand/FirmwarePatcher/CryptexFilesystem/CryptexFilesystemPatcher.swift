@@ -31,7 +31,7 @@ public final class CryptexFilesystemPatcher: BufferedPatcher, PatchOutcomeReport
     public let restoreDir: URL
     public let verbose: Bool
     public let noBinpack: Bool
-    let resources = VPhoneResources.resolve()
+    public let resources: VPhoneResources
     public var gate: VPhonePatchGate = .unrestricted
 
     var buildManiest: Data
@@ -63,11 +63,13 @@ public final class CryptexFilesystemPatcher: BufferedPatcher, PatchOutcomeReport
         restoreDir: URL,
         verbose: Bool = true,
         noBinpack: Bool = false,
+        resources: VPhoneResources = .resolve(),
     ) {
         self.buildManiest = buildManiest
         self.restoreDir = restoreDir
         self.verbose = verbose
         self.noBinpack = noBinpack
+        self.resources = resources
     }
 
     deinit {

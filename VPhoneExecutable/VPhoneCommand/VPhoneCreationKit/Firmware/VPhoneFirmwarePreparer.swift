@@ -10,18 +10,18 @@ import VPhonePatchKit
 /// copy of either source archive. All extraction and merging happens in one
 /// disposable directory inside the VM; only a complete tree is moved into
 /// place for the patch/restore steps to see.
-enum VPhoneFirmwarePreparer {
-    static func usesIOS17GPUTransport(version: String, device: VPhoneGuestDevice) -> Bool {
+public enum VPhoneFirmwarePreparer {
+    public static func usesIOS17GPUTransport(version: String, device: VPhoneGuestDevice) -> Bool {
         version == "17.7" && (device == .iPhone14_6 || device == .iPhone15_4)
     }
 
-    enum Error: Swift.Error, LocalizedError {
+    public enum Error: Swift.Error, LocalizedError {
         case existingRestore(URL)
         case missingComponent(URL)
         case sourceNameMismatch(URL, version: String, build: String)
         case deviceNotInSource(String, available: [String])
 
-        var errorDescription: String? {
+        public var errorDescription: String? {
             switch self {
             case let .existingRestore(path):
                 "A restore tree already exists at \(path.path). Remove it, then prepare the firmware again."
@@ -35,7 +35,7 @@ enum VPhoneFirmwarePreparer {
         }
     }
 
-    static func prepare(
+    public static func prepare(
         iPhoneSource: String,
         cloudOSSource: String,
         gpuDriverBundle: URL? = nil,
@@ -47,6 +47,7 @@ enum VPhoneFirmwarePreparer {
         checksKernelcacheMix: Bool = false,
         bundle: VPhoneBundle,
         resources: VPhoneResources,
+        launcher: VPhoneGuestLaunchPlanner? = nil,
     ) throws {
         let fm = FileManager.default
         // A source naming a catalog OTA, such as a tvOS the Apple TV HD never
@@ -132,8 +133,8 @@ enum VPhoneFirmwarePreparer {
         // configuration with the GPU disabled must not restore another PCC VM
         // merely to recover a driver that will never be installed.
         let selection = VPhonePatchPresetStore.selection(forVM: bundle.url)
-        guard let preset = VPhonePatchPresetStore.preset(named: selection.presetIdentifier, forVM: bundle.url) else {
-            let available = VPhonePatchPresetStore.availablePresets().map(\.identifier)
+        guard let preset = VPhonePatchPresetStore.preset(named: selection.presetIdentifier, forVM: bundle.url, resources: resources) else {
+            let available = VPhonePatchPresetStore.availablePresets(resources: resources).map(\.identifier)
             throw ValidationError("Unknown patch preset '\(selection.presetIdentifier)'. Available: \(available.joined(separator: ", "))")
         }
         let pipeline = FirmwarePipeline(
@@ -143,6 +144,7 @@ enum VPhoneFirmwarePreparer {
             preset: preset,
             blockedPatches: Set(selection.blockedPatches),
             allowedPatches: Set(selection.allowedPatches),
+            resources: resources,
         )
         guard let plan = try pipeline.resolvePlan(iOSBase: VPhoneVersion(ota?.version ?? phone.version), cloudOS: VPhoneVersion(cloud.version)) else {
             throw ValidationError("Patch preset '\(selection.presetIdentifier)' did not resolve.")
@@ -203,11 +205,11 @@ enum VPhoneFirmwarePreparer {
         // A cloudOS without vphone600 components restores the research board's,
         // whose kernelcache `fw patch` rebuilds from a recipe.
         if FirmwarePipeline.researchBoardStandsIn(restoreDir: phoneTree) {
-            let recipe = try KernelCacheMixer.recipe(forRestoreTree: phoneTree)
+            let recipe = try KernelCacheMixer.recipe(forRestoreTree: phoneTree, resources: resources)
             print("[+] No vphone600 components in this cloudOS: the research board stands in, kernelcache recipe \(recipe.id)")
             // `vm create` would otherwise stop only at `fw patch`, after the GPU restore.
             if checksKernelcacheMix {
-                try KernelCacheMixer.checkMixable(restoreTree: phoneTree)
+                try KernelCacheMixer.checkMixable(restoreTree: phoneTree, resources: resources)
             }
         }
         let userland = staging.appendingPathComponent(VPhoneOTAArchive.userlandDirectoryName, isDirectory: true)
@@ -245,6 +247,8 @@ enum VPhoneFirmwarePreparer {
                     staging: staging,
                     ipswCacheDirectory: ipswCacheDirectory,
                     downloadConnections: downloadConnections,
+                    resources: resources,
+                    launcher: launcher,
                 )
             } else if (try? VPhonePCCGPUDriver.stage(
                 from: cachedDriver,
@@ -260,6 +264,8 @@ enum VPhoneFirmwarePreparer {
                     label: "cloudOS \(cloud.version) (\(cloud.build))",
                     cachedDestination: cachedDriver,
                     stageCryptexctl: wantsCryptexctl,
+                    resources: resources,
+                    launcher: launcher,
                 )
             }
 
@@ -281,7 +287,7 @@ enum VPhoneFirmwarePreparer {
         // tool of the same version, which `fw patch` finds in the tree.
         if plan.isEnabled(FirmwareRestoreImagePatchSet.cryptexMerge) {
             print("[*] Staging apfs_sealvolume for \(phone.version)...")
-            try VPhoneFirmwareSealToolCommand.stage(
+            try VPhoneFirmwareSealTool.stage(
                 version: phone.version,
                 into: phoneTree.appendingPathComponent(".tools"),
             )
@@ -317,6 +323,8 @@ enum VPhoneFirmwarePreparer {
                             into: phoneTree,
                             expectedPlatformVersion: cloud.version,
                             gpuDriver: false,
+                            resources: resources,
+                            launcher: launcher,
                         )
                     }
                 }
@@ -352,7 +360,7 @@ enum VPhoneFirmwarePreparer {
     /// the guest device the iPhone IPSW gives, without extracting anything.
     /// `vm create` calls it before `prepare` to learn the template key; the
     /// second call finds both in place.
-    static func resolveSources(
+    public static func resolveSources(
         iPhoneSource: String,
         cloudOSSource: String,
         ipswCacheDirectory: URL = VPhoneResources.ipswCacheDirectory(),
@@ -401,7 +409,7 @@ enum VPhoneFirmwarePreparer {
     /// else the catalog's OTA of the IPSW's build, downloaded into the IPSW cache's `ota` folder
     /// unless it is already there. Its manifest is checked now, before any
     /// IPSW is unpacked for it.
-    static func resolveOTA(
+    public static func resolveOTA(
         _ source: String?,
         key: String?,
         device: VPhoneGuestDevice,
@@ -535,6 +543,8 @@ enum VPhoneFirmwarePreparer {
         ipswCacheDirectory: URL,
         downloadConnections: Int,
         cacheDirectory: URL = VPhoneResources.gpuDriverCacheDirectory(),
+        resources: VPhoneResources = .resolve(),
+        launcher: VPhoneGuestLaunchPlanner? = nil,
     ) throws {
         let fm = FileManager.default
         let release = VPhonePCCGPUDriver.release(version)
@@ -567,6 +577,8 @@ enum VPhoneFirmwarePreparer {
             expectedPlatformVersion: archive.version,
             label: option.name,
             cachedDestination: cachedGPUDriver(for: archive, in: cacheDirectory),
+            resources: resources,
+            launcher: launcher,
         )
     }
 
@@ -580,6 +592,8 @@ enum VPhoneFirmwarePreparer {
         label: String,
         cachedDestination: URL,
         stageCryptexctl: Bool = false,
+        resources: VPhoneResources = .resolve(),
+        launcher: VPhoneGuestLaunchPlanner? = nil,
     ) throws {
         var stagedDirectly = false
         let osPath: String?
@@ -608,6 +622,8 @@ enum VPhoneFirmwarePreparer {
                 cloudOSDirectory: cloudOSDirectory,
                 into: phoneTree,
                 expectedPlatformVersion: expectedPlatformVersion,
+                resources: resources,
+                launcher: launcher,
             )
         }
         // Every later machine on this cloudOS build skips the restore.
