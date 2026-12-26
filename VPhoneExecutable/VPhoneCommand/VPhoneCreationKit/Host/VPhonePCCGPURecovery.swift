@@ -32,6 +32,8 @@ enum VPhonePCCGPURecovery {
         into restoreDirectory: URL,
         expectedPlatformVersion: String,
         gpuDriver: Bool = true,
+        resources: VPhoneResources = .resolve(),
+        launcher: VPhoneGuestLaunchPlanner? = nil,
     ) throws {
         let fm = FileManager.default
         let temporaryLibrary = restoreDirectory.deletingLastPathComponent()
@@ -47,7 +49,7 @@ enum VPhonePCCGPURecovery {
             memoryMB: 8192,
             diskSizeGB: 64,
             networkConfig: .init(mode: .off, macAddress: ""),
-        ), in: library)
+        ), in: library, resources: resources)
         var diskMayBeAttached = false
         let temporaryRestore = vm.url.appending(path: "iPhonePCC_Restore")
         VPhoneWorkFolderGuard.shared.made(temporaryLibrary)
@@ -64,7 +66,7 @@ enum VPhonePCCGPURecovery {
         // machine so restore reads only from that machine's directory.
         try fm.moveItem(at: cloudOSDirectory, to: temporaryRestore)
         try acceptVirtualDevice(manifest: temporaryRestore.appending(path: "BuildManifest.plist"))
-        let launcher = try VPhoneGuestLaunchPlanner()
+        let launcher = try launcher ?? VPhoneGuestLaunchPlanner()
         let (executable, arguments) = launcher.plan(
             VPhoneBootCommand(config: vm.configURL, dfu: true).bootArguments,
         )

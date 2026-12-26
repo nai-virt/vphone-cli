@@ -3,6 +3,7 @@ import FirmwarePatcher
 import Foundation
 import VPhoneArchiveKit
 import VPhoneCoreKit
+import VPhoneCreationKit
 import VPhonePatchKit
 
 struct VPhoneVirtualMachineCreateCommand: ParsableCommand {

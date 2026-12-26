@@ -1,6 +1,7 @@
 import ArgumentParser
 import Foundation
 import VPhoneCoreKit
+import VPhoneCreationKit
 
 struct VPhoneVirtualMachineLaunchCommand: ParsableCommand {
     static let configuration = CommandConfiguration(

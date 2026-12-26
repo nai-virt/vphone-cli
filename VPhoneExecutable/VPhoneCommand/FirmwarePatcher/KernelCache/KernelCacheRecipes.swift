@@ -135,8 +135,8 @@ public struct KernelCacheRecipes: Sendable {
 
     /// The recipes beside the running `vphone-cli`: `Contents/Resources` in the
     /// bundle, or the source tree for a plain Xcode build.
-    public static func locate() throws -> KernelCacheRecipes {
-        let bundled = VPhoneResources.resolve().base.appending(path: directoryName)
+    public static func locate(resources: VPhoneResources = .resolve()) throws -> KernelCacheRecipes {
+        let bundled = resources.base.appending(path: directoryName)
         var candidates = [bundled]
         var directory = VPhoneResources.runningExecutable().deletingLastPathComponent()
         for _ in 0 ..< 8 {

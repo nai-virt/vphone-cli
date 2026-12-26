@@ -2,6 +2,7 @@ import ArgumentParser
 import Foundation
 import VPhoneArchiveKit
 import VPhoneCoreKit
+import VPhoneCreationKit
 
 struct VPhoneVirtualMachineCloneCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
