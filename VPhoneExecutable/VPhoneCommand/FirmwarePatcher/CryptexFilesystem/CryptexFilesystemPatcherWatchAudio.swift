@@ -21,7 +21,7 @@ extension CryptexFilesystemPatcher {
         let relative = "System/Library/Audio/Plug-Ins/HAL/\(name)"
 
         let confined = try pinTargetMount(targetMount)
-        let source = try VPhoneConfinedDirectory.pin(absolutePath: VPhoneGuestBinaries.resolve(name).path)
+        let source = try VPhoneConfinedDirectory.pin(absolutePath: VPhoneGuestBinaries.resolve(name, resources: resources).path)
 
         try confined.removeItem(relative)
         try confined.copyTree(from: source, to: relative, owner: (0, 0))

@@ -346,7 +346,7 @@ extension FirmwarePipeline {
             }
             // As shipped: the stash once a run has put it aside.
             let shipped = try Data(contentsOf: pristineInput(for: restoreDir.appending(path: restoreKernelPath)).url)
-            let mixer = try KernelCacheMixer(recipes: .locate(), verbose: verbose)
+            let mixer = try KernelCacheMixer(recipes: .locate(resources: self.resources), verbose: verbose)
             let input = KernelCacheMixer.Input(kernelcache: shipped, guest: guestDevice.family.rawValue, restoreTree: restoreDir)
             let base = try mixer.base(for: input)
             try stashGuestDonors(for: input, mixer: mixer)
@@ -526,6 +526,7 @@ extension FirmwarePipeline {
                     restoreDir: restoreDir,
                     verbose: verbose,
                     noBinpack: self.noBinpack,
+                    resources: self.resources,
                 )
                 p.gate = gate
                 return p

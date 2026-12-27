@@ -2,6 +2,7 @@ import ArgumentParser
 import FirmwarePatcher
 import Foundation
 import VPhoneCoreKit
+import VPhoneCreationKit
 import VPhonePatchKit
 
 struct VPhoneCommand: ParsableCommand {

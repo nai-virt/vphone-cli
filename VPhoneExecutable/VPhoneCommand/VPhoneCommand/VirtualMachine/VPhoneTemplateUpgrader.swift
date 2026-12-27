@@ -2,6 +2,7 @@ import ArgumentParser
 import FirmwarePatcher
 import Foundation
 import VPhoneCoreKit
+import VPhoneCreationKit
 import VPhonePatchKit
 
 /// Upgrades a frozen machine template offline (no guest boot, no IPSW, no root)

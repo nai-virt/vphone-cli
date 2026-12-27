@@ -189,8 +189,8 @@ public enum VPhonePatchPresetStore {
     /// is inside a sealed bundle, and a shipped preset never references a set from
     /// outside it. A user preset cannot shadow a shipped one — an identifier
     /// already claimed is ignored, so nothing can redefine `standard`.
-    public static func availablePresets() -> [VPhonePatchPreset] {
-        var presets = shippedPresets()
+    public static func availablePresets(resources: VPhoneResources = .resolve()) -> [VPhonePatchPreset] {
+        var presets = shippedPresets(resources: resources)
         let claimed = Set(presets.map(\.identifier))
         if let user = try? VPhonePatchPreset.readAll(fromDirectory: userPresetsDirectory()) {
             presets.append(contentsOf: user.filter { !claimed.contains($0.identifier) }.map(FirmwarePatchSetCatalog.current))
@@ -204,8 +204,8 @@ public enum VPhonePatchPresetStore {
             .appendingPathComponent(VPhonePatchPreset.resourceDirectoryName, isDirectory: true)
     }
 
-    static func shippedPresets() -> [VPhonePatchPreset] {
-        if let directory = presetsDirectory(),
+    static func shippedPresets(resources: VPhoneResources = .resolve()) -> [VPhonePatchPreset] {
+        if let directory = presetsDirectory(resources: resources),
            let shipped = try? VPhonePatchPreset.readAll(fromDirectory: directory),
            !shipped.isEmpty
         {
@@ -217,25 +217,25 @@ public enum VPhonePatchPresetStore {
     /// Whether the bundle ships a preset with this identifier. Only then does
     /// the identifier alone say what the preset turns on: a user's preset or
     /// a preset file can change under the same one.
-    static func isShipped(_ identifier: String) -> Bool {
-        shippedPresets().contains { $0.identifier == identifier }
+    public static func isShipped(_ identifier: String, resources: VPhoneResources = .resolve()) -> Bool {
+        shippedPresets(resources: resources).contains { $0.identifier == identifier }
     }
 
     /// The preset with this identifier, or nil.
-    public static func preset(named identifier: String) -> VPhonePatchPreset? {
-        availablePresets().first { $0.identifier == identifier }
+    public static func preset(named identifier: String, resources: VPhoneResources = .resolve()) -> VPhonePatchPreset? {
+        availablePresets(resources: resources).first { $0.identifier == identifier }
     }
 
     /// The preset with this identifier for one VM: its own copy
-    /// (``vmPresetFileName``) when that is the one named, else ``preset(named:)``.
-    public static func preset(named identifier: String, forVM directory: URL) -> VPhonePatchPreset? {
-        preset(named: identifier, vmCopy: vmCopyData(forVM: directory))
+    /// (``vmPresetFileName``) when that is the one named, else ``preset(named:resources:)``.
+    public static func preset(named identifier: String, forVM directory: URL, resources: VPhoneResources = .resolve()) -> VPhonePatchPreset? {
+        preset(named: identifier, vmCopy: vmCopyData(forVM: directory), resources: resources)
     }
 
-    /// As ``preset(named:forVM:)``, from the VM copy's bytes, for a reader
+    /// As ``preset(named:forVM:resources:)``, from the VM copy's bytes, for a reader
     /// that opens the VM folder itself.
-    public static func preset(named identifier: String, vmCopy data: Data?) -> VPhonePatchPreset? {
-        vmCopy(named: identifier, data: data) ?? preset(named: identifier)
+    public static func preset(named identifier: String, vmCopy data: Data?, resources: VPhoneResources = .resolve()) -> VPhonePatchPreset? {
+        vmCopy(named: identifier, data: data, resources: resources) ?? preset(named: identifier, resources: resources)
     }
 
     private static func vmCopyData(forVM directory: URL) -> Data? {
@@ -243,9 +243,9 @@ public enum VPhonePatchPresetStore {
     }
 
     /// The VM's copy, when it is the preset named. Never a shipped identifier.
-    private static func vmCopy(named identifier: String, data: Data?) -> VPhonePatchPreset? {
+    private static func vmCopy(named identifier: String, data: Data?, resources: VPhoneResources = .resolve()) -> VPhonePatchPreset? {
         guard let data, let copy = try? VPhonePatchPreset.decode(data), copy.identifier == identifier,
-              !isShipped(identifier)
+              !isShipped(identifier, resources: resources)
         else { return nil }
         return FirmwarePatchSetCatalog.current(copy)
     }
@@ -267,23 +267,24 @@ public enum VPhonePatchPresetStore {
     public static func resolve(
         _ argument: String,
         forVM directory: URL? = nil,
+        resources: VPhoneResources = .resolve(),
     ) throws -> (preset: VPhonePatchPreset, file: VPhonePatchPreset?) {
         if isPresetFile(argument) {
-            let preset = try readPresetFile(argument)
+            let preset = try readPresetFile(argument, resources: resources)
             return (preset, preset)
         }
-        if let directory, let copy = vmCopy(named: argument, data: vmCopyData(forVM: directory)) {
+        if let directory, let copy = vmCopy(named: argument, data: vmCopyData(forVM: directory), resources: resources) {
             return (copy, copy)
         }
-        guard let found = preset(named: argument) else {
-            let available = availablePresets().map(\.identifier)
+        guard let found = preset(named: argument, resources: resources) else {
+            let available = availablePresets(resources: resources).map(\.identifier)
             throw ValidationError("Unknown patch preset '\(argument)'. Available: \(available.joined(separator: ", "))")
         }
         return (found, nil)
     }
 
     /// Reads a preset file, as ``VPhoneInvokingUserFile`` allows under root.
-    static func readPresetFile(_ path: String) throws -> VPhonePatchPreset {
+    public static func readPresetFile(_ path: String, resources: VPhoneResources = .resolve()) throws -> VPhonePatchPreset {
         let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
         let data = try VPhoneInvokingUserFile.read(url, kind: "preset file")
         let preset: VPhonePatchPreset
@@ -297,7 +298,7 @@ public enum VPhonePatchPresetStore {
             throw ValidationError("Preset file \(url.path) has the identifier '\(preset.identifier)'; an identifier has no '/' and no .plist suffix.")
         }
         // As for ~/.vphone/patches_presets: nothing can redefine a shipped preset.
-        if isShipped(preset.identifier) {
+        if isShipped(preset.identifier, resources: resources) {
             throw ValidationError("Preset file \(url.path) uses the identifier '\(preset.identifier)' of a shipped preset; give it its own.")
         }
         return preset
@@ -315,25 +316,17 @@ public enum VPhonePatchPresetStore {
         try file.encodedPlist().write(to: url, options: .atomic)
     }
 
-    /// `Contents/Resources/patches_presets` beside the running executable.
-    static func presetsDirectory() -> URL? {
-        // Not argv[0]: a `vphone-cli` found on PATH gets a bare name there, which
-        // would resolve the presets directory against the working directory.
-        guard let executable = Bundle.main.executableURL?.resolvingSymlinksInPath() else {
-            return nil
-        }
-        let resources = executable
-            .deletingLastPathComponent() // Contents/MacOS
-            .deletingLastPathComponent() // Contents
-            .appendingPathComponent("Resources", isDirectory: true)
+    /// `Contents/Resources/patches_presets` under `resources`.
+    static func presetsDirectory(resources: VPhoneResources = .resolve()) -> URL? {
+        let directory = resources.base
             .appendingPathComponent(VPhonePatchPreset.resourceDirectoryName, isDirectory: true)
         var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: resources.path, isDirectory: &isDirectory),
+        guard FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDirectory),
               isDirectory.boolValue
         else {
             return nil
         }
-        return resources
+        return directory
     }
 
     // MARK: VM Selection

@@ -20,6 +20,7 @@
 import FirmwarePatcher
 import Foundation
 import VPhoneCoreKit
+import VPhoneCreationKit
 import VPhonePatchKit
 
 public struct VPhonePatchCatalogReport: Sendable {

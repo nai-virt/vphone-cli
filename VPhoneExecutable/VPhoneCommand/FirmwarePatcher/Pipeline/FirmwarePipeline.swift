@@ -120,6 +120,7 @@ public final class FirmwarePipeline {
     let variant: Variant
     let verbose: Bool
     let noBinpack: Bool
+    let resources: VPhoneResources
     let loader: any FirmwareLoader
 
     /// The preset to resolve, or nil to apply every patch the variant's patchers
@@ -189,6 +190,7 @@ public final class FirmwarePipeline {
         patchSets: [VPhonePatchSetManifest] = FirmwarePatchSetCatalog.bundled,
         blockedPatches: Set<String> = [],
         allowedPatches: Set<String> = [],
+        resources: VPhoneResources = .resolve(),
         loader: (any FirmwareLoader)? = nil,
     ) {
         self.vmDirectory = vmDirectory
@@ -199,6 +201,7 @@ public final class FirmwarePipeline {
         self.patchSets = patchSets
         self.blockedPatches = blockedPatches
         self.allowedPatches = allowedPatches
+        self.resources = resources
         self.loader = loader ?? ContainerFirmwareLoader()
     }
 

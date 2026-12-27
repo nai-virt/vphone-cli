@@ -3,27 +3,9 @@ import FirmwarePatcher
 import Foundation
 import VPhoneArchiveKit
 import VPhoneCoreKit
+import VPhoneCreationKit
 import VPhonePatchKit
 import VPhoneRestore
-
-// MARK: - Verbosity → restore logging
-
-extension VPhoneVerbosity {
-    /// What `-v` meant when the restore ran as a Python subprocess: one `-v`
-    /// for `.info` (pymobiledevice3's colorful INFO), two for `.debug` and
-    /// `.trace`. In process that single count becomes two knobs, and both are
-    /// needed — see `restoreDebugLevel`.
-    var restoreLogLevel: VPhoneRestoreLogLevel {
-        self >= .debug ? .debug : .info
-    }
-
-    /// idevicerestore's own level ceiling (`-d`). Raising the console sink
-    /// without raising this one prints nothing extra, because the messages it
-    /// would show are never emitted.
-    var restoreDebugLevel: Int32 {
-        self >= .debug ? 1 : 0
-    }
-}
 
 // MARK: - restore
 
@@ -249,38 +231,7 @@ struct VPhoneCustomFirmwareCommand: ParsableCommand {
             VPhoneCustomFirmwareInstallRootCommand.self,
             VPhoneCustomFirmwareUpdateEnvironmentCommand.self,
             VPhoneCustomFirmwareFlipSnapshotCommand.self,
-            // The per-step patchers the installers used to reach through
-            // scripts/patchers/cfw.py for — see VPhoneCustomFirmwarePatchCommand.swift.
-            VPhoneCustomFirmwareCryptexPathsCommand.self,
-            VPhoneCustomFirmwareInjectDaemonsCommand.self,
-            VPhoneCustomFirmwareInjectDaemonCommand.self,
-            VPhoneCustomFirmwarePatchDropbearPlistCommand.self,
-            VPhoneCustomFirmwareInjectDylibCommand.self,
-            VPhoneCustomFirmwarePatchBuildVersionCommand.self,
-            VPhoneCustomFirmwarePatchLocationdCohortingCommand.self,
-            VPhoneCustomFirmwarePatchTVSetupCommand.self,
-            VPhoneCustomFirmwarePatchVirtualBluetoothCommand.self,
-            VPhoneCustomFirmwarePatchJetsamDisableAllowedCommand.self,
-            VPhoneCustomFirmwarePatchVirtualAudioGraphConfigurationsCommand.self,
-            VPhoneCustomFirmwarePatchVirtualAudioSpeakerRawCommand.self,
-            VPhoneCustomFirmwarePatchVirtualAudioMicrophoneChainsCommand.self,
-            VPhoneCustomFirmwarePatchVirtualAudioMicrophoneGainCommand.self,
-            VPhoneCustomFirmwarePatchCampoEntitlementsCommand.self,
-            VPhoneCustomFirmwarePatchPostRestoreDeviceTreeCommand.self,
-            VPhoneCustomFirmwarePatchBoardAudioCommand.self,
-            VPhoneCustomFirmwarePatchHomePodAudioProductCommand.self,
-            VPhoneCustomFirmwarePatchHomePodCryptexClassCommand.self,
-            VPhoneCustomFirmwarePatchVisionOSVirtualProductCommand.self,
-            VPhoneCustomFirmwarePatchIPhoneProductCommand.self,
-            VPhoneCustomFirmwarePatchDriverKitCommand.self,
-            VPhoneCustomFirmwarePatchFoldableVMSubtypeCommand.self,
-            VPhoneCustomFirmwarePatchFoldableProductIdCommand.self,
-            VPhoneCustomFirmwarePatchFoldableDisplaysCommand.self,
-            VPhoneCustomFirmwarePatchHapticsCommand.self,
-            VPhoneCustomFirmwareBluetoothAddressCommand.self,
-            VPhoneCustomFirmwarePatchIOS16EphemeralCommand.self,
-            VPhoneCustomFirmwarePatchMicrophoneArrayCommand.self,
-        ] + VPhoneCustomFirmwareMachOVerbs.all + VPhoneCustomFirmwareDyldSharedCacheVerbs.all,
+        ] + VPhoneCustomFirmwarePatchVerbs.all,
     )
 }
 

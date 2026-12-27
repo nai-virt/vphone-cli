@@ -23,9 +23,9 @@ import VPhoneSign
 ///   read and write is descriptor relative (`VPhoneConfinedDirectory`), so a
 ///   symbolic link inside the guest can never point at a host path;
 /// - under root, only newly created host files are handed back by descriptor.
-struct VPhoneCustomFirmwareInstaller {
+public struct VPhoneCustomFirmwareInstaller {
     /// What a run does to the guest.
-    enum Mode: String, Sendable {
+    public enum Mode: String, Sendable {
         /// The whole install: cryptexes, the GPU bundle, every shared-cache and
         /// Mach-O patch the VM's plan selects, and the guest payload. Needs a
         /// prepared restore tree.
@@ -46,7 +46,7 @@ struct VPhoneCustomFirmwareInstaller {
         /// IM4P payloads into Preboot, keeping each signed IM4M manifest.
         case prebootUpdate
 
-        var summary: String {
+        public var summary: String {
             switch self {
             case .full: "CFW system install"
             case .environmentOnly: "guest environment update"
@@ -56,10 +56,22 @@ struct VPhoneCustomFirmwareInstaller {
         }
     }
 
-    let bundle: URL
-    let resources: VPhoneResources
-    var mode: Mode = .full
-    let workParent: String
+    public let bundle: URL
+    public let resources: VPhoneResources
+    public var mode: Mode = .full
+    public let workParent: String
+
+    public init(
+        bundle: URL,
+        resources: VPhoneResources,
+        mode: Mode = .full,
+        workParent: String = defaultWorkParent,
+    ) {
+        self.bundle = bundle
+        self.resources = resources
+        self.mode = mode
+        self.workParent = workParent
+    }
 
     /// Guest system files belong to root:wheel.
     private static let guestOwner: (uid: uid_t, gid: gid_t) = (0, 0)
@@ -77,11 +89,7 @@ struct VPhoneCustomFirmwareInstaller {
 
     /// Root-owned and sticky, outside every user's tree. The work folder is
     /// made here with `mkdtemp`, so its name cannot be predicted or claimed.
-    static let defaultWorkParent = "/private/var/tmp"
-
-    private var executable: URL {
-        VPhoneResources.runningExecutable()
-    }
+    public static let defaultWorkParent = "/private/var/tmp"
 
     private var fm: FileManager {
         .default
@@ -98,7 +106,7 @@ struct VPhoneCustomFirmwareInstaller {
         geteuid() == 0
     }
 
-    static func elevate(
+    public static func elevate(
         bundle: URL,
         resources: VPhoneResources,
         mode: Mode = .full,
@@ -117,7 +125,7 @@ struct VPhoneCustomFirmwareInstaller {
 
     /// The direct-boot Preboot components that `updatePrebootComponents` can
     /// re-patch offline from `FirmwareOriginals`.
-    static let allPrebootComponents: Set<VPhoneFirmwareComponent> = [
+    public static let allPrebootComponents: Set<VPhoneFirmwareComponent> = [
         .kernelcache,
         .txm,
         .sptm,
@@ -129,7 +137,7 @@ struct VPhoneCustomFirmwareInstaller {
     /// IM4P payloads into Preboot (keeping each signed IM4M manifest) without
     /// erasing any volume. Used by `cfw update-preboot` and offline template
     /// upgrades.
-    static func updatePrebootComponents(
+    public static func updatePrebootComponents(
         _ components: Set<VPhoneFirmwareComponent>,
         bundle: URL,
         resources: VPhoneResources,
@@ -147,7 +155,7 @@ struct VPhoneCustomFirmwareInstaller {
 
     /// Which of `components` have a pristine IM4P (or kept kernelcache mix
     /// inputs) inside `bundleURL/FirmwareOriginals`.
-    static func availableFirmwareOriginals(
+    public static func availableFirmwareOriginals(
         among components: Set<VPhoneFirmwareComponent>,
         in bundleURL: URL,
         guestDevice: VPhoneGuestDevice,
@@ -164,7 +172,7 @@ struct VPhoneCustomFirmwareInstaller {
 
     /// Which of `components` lack a pristine IM4P inside `bundleURL/FirmwareOriginals`
     /// (and therefore cannot be re-patched offline without a restore).
-    static func missingFirmwareOriginals(
+    public static func missingFirmwareOriginals(
         for components: Set<VPhoneFirmwareComponent>,
         in bundleURL: URL,
         guestDevice: VPhoneGuestDevice,
@@ -226,7 +234,7 @@ struct VPhoneCustomFirmwareInstaller {
 
     // MARK: - Install
 
-    func run() throws {
+    public func run() throws {
         // Launchpad's helper reads this through a pipe, where stdout would
         // otherwise be block buffered: a warning printed early in the run
         // would reach the machine's log only with the burst at exit. One line
@@ -1201,6 +1209,7 @@ struct VPhoneCustomFirmwareInstaller {
         if let preset = VPhonePatchPresetStore.preset(
             named: selection.presetIdentifier,
             vmCopy: try? bundleDirectory.readData(VPhonePatchPresetStore.vmPresetFileName),
+            resources: resources,
         ),
             !preset.patchSets.contains(where: {
                 if case .external = $0 {
@@ -1219,6 +1228,7 @@ struct VPhoneCustomFirmwareInstaller {
                 preset: preset,
                 blockedPatches: Set(selection.blockedPatches),
                 allowedPatches: Set(selection.allowedPatches),
+                resources: resources,
             )
             let iOSBase = recordedPlan?.iOSBaseVersion.flatMap(VPhoneVersion.init)
             let cloudOS = recordedPlan?.cloudOSVersion.flatMap(VPhoneVersion.init)
@@ -1264,7 +1274,12 @@ struct VPhoneCustomFirmwareInstaller {
     /// where the reason shows and nothing depends on who called.
     private func mixFailure(_ error: any Error) -> any Error {
         guard geteuid() == 0 else { return error }
-        let library = VPhoneLibraryOption.commandSuffix(libraryRoot: bundle.deletingLastPathComponent().path)
+        let libraryRoot = bundle.deletingLastPathComponent().path
+        let safe = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "/._-~+@%:,="))
+        let quoted = libraryRoot.unicodeScalars.allSatisfy(safe.contains)
+            ? libraryRoot
+            : "'" + libraryRoot.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        let library = " --library-root \(quoted)"
         return ValidationError(
             "The kernelcache this VM boots could not be built: \(error). "
                 + "Run `vphone-cli fw kernelcache \(bundle.lastPathComponent)\(library)` as your user, without sudo, then update the kernel again.",
@@ -1290,7 +1305,7 @@ struct VPhoneCustomFirmwareInstaller {
         guard let input = try FirmwarePipeline.keptResearchBoardKernelcache(
             in: bundleDirectory, guest: configuredGuestDevice(in: bundleDirectory) ?? .default,
         ) else { return nil }
-        let mixer = try KernelCacheMixer(recipes: .locate())
+        let mixer = try KernelCacheMixer(recipes: .locate(resources: resources))
         if let missing = try mixer.missingGuestDonor(for: input) {
             print("  [!] \(VPhoneBundleOperations.firmwareOriginalsDirectoryName) has no \(missing), which this VM's kernelcache is built with")
             return nil
@@ -1438,6 +1453,7 @@ struct VPhoneCustomFirmwareInstaller {
         guard let preset = VPhonePatchPresetStore.preset(
             named: selection.presetIdentifier,
             vmCopy: try? bundleDirectory.readData(VPhonePatchPresetStore.vmPresetFileName),
+            resources: resources,
         ) else {
             throw ValidationError("Unknown patch preset '\(selection.presetIdentifier)'.")
         }
@@ -1495,6 +1511,7 @@ struct VPhoneCustomFirmwareInstaller {
                     preset: preset,
                     blockedPatches: Set(selection.blockedPatches),
                     allowedPatches: Set(selection.allowedPatches),
+                    resources: resources,
                 )
                 let fileName = "upgrade-txm.im4p"
                 try pristine.directory.copyFile(from: pristine.path, to: fileName, in: work.directory)
@@ -1527,6 +1544,7 @@ struct VPhoneCustomFirmwareInstaller {
                     preset: preset,
                     blockedPatches: Set(selection.blockedPatches),
                     allowedPatches: Set(selection.allowedPatches),
+                    resources: resources,
                 )
                 let fileName = "upgrade-sptm.im4p"
                 try pristine.directory.copyFile(from: pristine.path, to: fileName, in: work.directory)
@@ -1561,6 +1579,7 @@ struct VPhoneCustomFirmwareInstaller {
                     preset: preset,
                     blockedPatches: Set(selection.blockedPatches),
                     allowedPatches: Set(selection.allowedPatches),
+                    resources: resources,
                 )
                 let fileName = "upgrade-devicetree.im4p"
                 try pristine.directory.copyFile(from: pristine.path, to: fileName, in: work.directory)
@@ -1834,7 +1853,7 @@ struct VPhoneCustomFirmwareInstaller {
 
     /// Whether the VM's restore installed a system customised by `fw patch`
     /// (``FirmwareRestoreImagePatchSet``), which nothing may write afterwards.
-    static func restoredCustomisedSystem(_ plan: VPhoneVirtualMachinePatchPlan?) -> Bool {
+    public static func restoredCustomisedSystem(_ plan: VPhoneVirtualMachinePatchPlan?) -> Bool {
         plan?.enabledPatches.contains(FirmwareRestoreImagePatchSet.cryptexMerge) == true
     }
 
@@ -1884,11 +1903,10 @@ struct VPhoneCustomFirmwareInstaller {
         }
     }
 
-    /// This `VPhone.bundle`'s version, for the receipt, or nil for a plain
-    /// `swift build` of `vphone-cli` with no bundle Info.plist beside it.
+    /// This `VPhone.bundle`'s version, for the receipt, or nil when no bundle
+    /// Info.plist sits beside `resources`.
     private var bundleVersion: String? {
-        let info = executable
-            .deletingLastPathComponent() // Contents/MacOS
+        let info = resources.base
             .deletingLastPathComponent() // Contents
             .appendingPathComponent("Info.plist")
         guard let data = try? Data(contentsOf: info),
@@ -2780,7 +2798,7 @@ struct VPhoneCustomFirmwareInstaller {
                     throw ValidationError("Developer image staging requires a HomePod, Apple TV 4K or Vision Pro guest.")
                 }
                 let name = (library as NSString).lastPathComponent
-                var payload = try VPhoneGuestBinaries.resolve(name)
+                var payload = try VPhoneGuestBinaries.resolve(name, resources: resources)
                 if guestDevice.family == .vision {
                     // The library is built for tvOS and uses nothing specific to it.
                     let staged = work.file(name)
@@ -2938,7 +2956,7 @@ struct VPhoneCustomFirmwareInstaller {
                 let wanted = on(identifier)
                     && (!foldOnly || Self.isFoldable(guestDevice))
                 if wanted {
-                    try system.replaceFile(path, fromFileAt: VPhoneGuestBinaries.resolve(library),
+                    try system.replaceFile(path, fromFileAt: VPhoneGuestBinaries.resolve(library, resources: resources),
                                            mode: 0o755, owner: Self.guestOwner)
                     live.insert(identifier)
                 } else {
@@ -2958,7 +2976,7 @@ struct VPhoneCustomFirmwareInstaller {
         ] {
             isolate([desktop]) {
                 if on(desktop) {
-                    try system.replaceFile("usr/lib/" + library, fromFileAt: VPhoneGuestBinaries.resolve(library), mode: 0o755, owner: Self.guestOwner)
+                    try system.replaceFile("usr/lib/" + library, fromFileAt: VPhoneGuestBinaries.resolve(library, resources: resources), mode: 0o755, owner: Self.guestOwner)
                     try patchMachO(system: system, work: work, path: path,
                                    preserveEntitlements: true, injectedDylibPath: "/usr/lib/" + library)
                     live.insert(desktop)
@@ -3254,7 +3272,7 @@ struct VPhoneCustomFirmwareInstaller {
                 )
                 try system.replaceFile(
                     hciLibraryPath,
-                    fromFileAt: VPhoneGuestBinaries.resolve(FirmwareGuestSystemPatchSet.bluetoothHCITransportLibrary),
+                    fromFileAt: VPhoneGuestBinaries.resolve(FirmwareGuestSystemPatchSet.bluetoothHCITransportLibrary, resources: resources),
                     mode: 0o755, owner: Self.guestOwner,
                 )
                 live.insert(hciID)
@@ -3662,7 +3680,7 @@ struct VPhoneCustomFirmwareInstaller {
                 let marker = String(FirmwareGuestSystemPatchSet.visionOSUXMIPCMarker.dropFirst())
                 let hadMarker = try system.exists(marker)
                 if on(visionIPC) {
-                    let payload = try VPhoneGuestBinaries.resolve((library as NSString).lastPathComponent)
+                    let payload = try VPhoneGuestBinaries.resolve((library as NSString).lastPathComponent, resources: resources)
                     try system.replaceFile(path, fromFileAt: payload, mode: 0o755, owner: Self.guestOwner)
                     try installLibraryAlias(system: system, alias: "vx", target: library)
                     try patchMachO(system: system, work: work, path: "sbin/launchd",
@@ -3699,7 +3717,7 @@ struct VPhoneCustomFirmwareInstaller {
                 let library = FirmwareGuestSystemPatchSet.homePodInstallPersonaLibrary
                 let path = String(library.dropFirst())
                 if on(personaPatch) {
-                    let payload = try VPhoneGuestBinaries.resolve((library as NSString).lastPathComponent)
+                    let payload = try VPhoneGuestBinaries.resolve((library as NSString).lastPathComponent, resources: resources)
                     try system.replaceFile(path, fromFileAt: payload, mode: 0o755, owner: Self.guestOwner)
                     // launchd needs a short load command; this alias is owned
                     // only by HomePod's isolated installation compatibility.
@@ -3857,7 +3875,7 @@ struct VPhoneCustomFirmwareInstaller {
                 guard isHomePod else {
                     throw ValidationError("HomePod ad-hoc installation requires a HomePod guest.")
                 }
-                let payload = try VPhoneGuestBinaries.resolve((library as NSString).lastPathComponent)
+                let payload = try VPhoneGuestBinaries.resolve((library as NSString).lastPathComponent, resources: resources)
                 try system.replaceFile(path, fromFileAt: payload, mode: 0o755, owner: Self.guestOwner)
                 try installLibraryAlias(system: system, alias: "hm", target: library)
                 try patchMachO(system: system, work: work, path: executable,
@@ -3996,7 +4014,7 @@ struct VPhoneCustomFirmwareInstaller {
                     return
                 }
                 if !library.isEmpty {
-                    let payload = try VPhoneGuestBinaries.resolve("libvphonehomeview.dylib")
+                    let payload = try VPhoneGuestBinaries.resolve("libvphonehomeview.dylib", resources: resources)
                     try system.replaceFile(path, fromFileAt: payload, mode: 0o755, owner: Self.guestOwner)
                     try writePolicy(library)
                 }
@@ -4093,7 +4111,7 @@ struct VPhoneCustomFirmwareInstaller {
             let path = String(library.dropFirst())
             if on(tvSetupFocus), guestDevice.family == .appleTV, try system.isRegularFile(executable) {
                 try CustomFirmwareTVSetup.requireFocusWindow(in: system.readData(executable))
-                let payload = try VPhoneGuestBinaries.resolve((library as NSString).lastPathComponent)
+                let payload = try VPhoneGuestBinaries.resolve((library as NSString).lastPathComponent, resources: resources)
                 try system.replaceFile(path, fromFileAt: payload, mode: 0o755, owner: Self.guestOwner)
                 try installLibraryAlias(system: system, alias: "tf", target: library)
                 try patchMachO(system: system, work: work, path: executable,
@@ -4280,7 +4298,7 @@ struct VPhoneCustomFirmwareInstaller {
         // Do not isolate these writes: any failure must discard the private
         // disk clone, rather than publish half a pair with the prior receipt.
         if let metadata = videoMetadata {
-            try system.replaceFile(videoLibrary, fromFileAt: VPhoneGuestBinaries.resolve("libvphonevideodecode.dylib"),
+            try system.replaceFile(videoLibrary, fromFileAt: VPhoneGuestBinaries.resolve("libvphonevideodecode.dylib", resources: resources),
                                    mode: 0o755, owner: Self.guestOwner)
             // Written last: a library without verified metadata is inactive.
             try system.writeFile(videoMarker, contents: metadata, mode: 0o644, owner: Self.guestOwner)
@@ -4556,6 +4574,7 @@ struct VPhoneCustomFirmwareInstaller {
             preset: VPhonePatchPresetStore.preset(
                 named: plan.presetIdentifier,
                 vmCopy: try? bundleDirectory.readData(VPhonePatchPresetStore.vmPresetFileName),
+                resources: resources,
             ),
             blocked: Set(selection.blockedPatches), allowed: Set(selection.allowedPatches), device: device,
         )
@@ -5222,7 +5241,7 @@ struct VPhoneCustomFirmwareInstaller {
         cached.dictionary["LaunchDaemons"] = entries
 
         if enabled {
-            let shim = try VPhoneGuestBinaries.resolve("libvphonehomepoddisplay.dylib")
+            let shim = try VPhoneGuestBinaries.resolve("libvphonehomepoddisplay.dylib", resources: resources)
             try system.replaceFile(libraryPath, fromFileAt: shim, mode: 0o755, owner: Self.guestOwner)
             try patchMachO(
                 system: system, work: work, path: executable,
@@ -5250,7 +5269,7 @@ struct VPhoneCustomFirmwareInstaller {
         // Install the same signed bytes that vm launch uses for auto-update.
         // Re-signing here changes the binary hash and forces an upload and
         // daemon restart on the VM's first boot.
-        let vphoned = try VPhoneGuestBinaries.resolve(VPhoneResources.vphonedName(for: guestDevice.family))
+        let vphoned = try VPhoneGuestBinaries.resolve(VPhoneResources.vphonedName(for: guestDevice.family), resources: resources)
         let staged = work.file("vphoned")
         try fm.copyItem(at: vphoned, to: staged)
         if guestDevice.family == .iPhone || guestDevice.family == .iPad || guestDevice.family == .vision {
@@ -5258,7 +5277,7 @@ struct VPhoneCustomFirmwareInstaller {
             // daemon that needs it. The payload is already signed in the bundle.
             _ = try system.directory("usr/lib/vphone", create: true)
             try system.replaceFile("usr/lib/vphone/libswiftCompatibilitySpan.dylib",
-                                   fromFileAt: VPhoneGuestBinaries.resolve("libswiftCompatibilitySpan.dylib"),
+                                   fromFileAt: VPhoneGuestBinaries.resolve("libswiftCompatibilitySpan.dylib", resources: resources),
                                    mode: 0o755, owner: Self.guestOwner)
         }
         try system.replaceFile("usr/bin/vphoned", fromFileAt: staged, mode: 0o755, owner: Self.guestOwner)
@@ -5283,7 +5302,7 @@ struct VPhoneCustomFirmwareInstaller {
     /// No dependency on vphoned or the display adapter: this one-shot owns only
     /// the mobile ForceNoBuddy and PluginDenyList keys, and remains inert without policy or journal.
     private func installVisionOSPreferencesRuntime(system: VPhoneConfinedDirectory, work: WorkDirectory) throws {
-        let helper = try VPhoneGuestBinaries.resolve("vphone-visionos-preferences")
+        let helper = try VPhoneGuestBinaries.resolve("vphone-visionos-preferences", resources: resources)
         _ = try system.directory("usr/local/libexec", create: true, mode: 0o755)
         try system.replaceFile("usr/local/libexec/vphone-visionos-preferences", fromFileAt: helper,
                                mode: 0o755, owner: Self.guestOwner)
@@ -5301,7 +5320,7 @@ struct VPhoneCustomFirmwareInstaller {
     /// Keep rollback available even when the owner also deselects vphoned.
     /// This helper is inert when no setup marker or original-key journal exists.
     private func installHomePodSetupRuntime(system: VPhoneConfinedDirectory, work: WorkDirectory, homeView: Bool = false) throws {
-        let helper = try VPhoneGuestBinaries.resolve("vphone-homepod-setup")
+        let helper = try VPhoneGuestBinaries.resolve("vphone-homepod-setup", resources: resources)
         _ = try system.directory("usr/local/libexec", create: true, mode: 0o755)
         try system.replaceFile("usr/local/libexec/vphone-homepod-setup", fromFileAt: helper,
                                mode: 0o755, owner: Self.guestOwner)
@@ -5397,7 +5416,7 @@ struct VPhoneCustomFirmwareInstaller {
                 print("  [·] \(path): not on this VM, left out")
                 continue
             }
-            let shipped = try VPhoneGuestBinaries.resolve(name)
+            let shipped = try VPhoneGuestBinaries.resolve(name, resources: resources)
             let source = tvOS ? try tvOSCopy(of: shipped, work: work) : shipped
             try system.replaceFile(path, fromFileAt: source, mode: 0o755, owner: Self.guestOwner)
         }
@@ -5453,7 +5472,7 @@ struct VPhoneCustomFirmwareInstaller {
     /// signature seals the binary and Info.plist together.
     private func installVirtioSoundDriver(system: VPhoneConfinedDirectory, work: WorkDirectory, guestDevice: VPhoneGuestDevice) throws {
         let name = "VPhoneVirtIOSound.driver"
-        let source = try VPhoneConfinedDirectory(root: VPhoneGuestBinaries.resolve(name).path)
+        let source = try VPhoneConfinedDirectory(root: VPhoneGuestBinaries.resolve(name, resources: resources).path)
         let target = "System/Library/Audio/Plug-Ins/HAL/\(name)"
         try system.removeItem(target)
         try system.copyTree(from: source, to: target, owner: Self.guestOwner)
@@ -5541,7 +5560,7 @@ struct VPhoneCustomFirmwareInstaller {
             print("  [·] \(path): already present, left as it is")
             return
         }
-        let source = try VPhoneGuestBinaries.resolve(name)
+        let source = try VPhoneGuestBinaries.resolve(name, resources: resources)
         try system.replaceFile(path, fromFileAt: source, mode: 0o644, owner: Self.guestOwner)
     }
 
@@ -6758,7 +6777,7 @@ struct VPhoneCustomFirmwareInstaller {
 
     @discardableResult
     private func patch(_ verb: String, _ arguments: [String]) throws -> String {
-        try tool(executable.path, ["cfw", verb] + arguments)
+        try VPhoneCustomFirmwarePatchVerbs.runInProcess(verb, arguments)
     }
 
     @discardableResult
@@ -6783,25 +6802,5 @@ struct VPhoneCustomFirmwareInstaller {
             )
         }
         return result.stdout
-    }
-}
-
-struct VPhoneCustomFirmwareInstallRootCommand: ParsableCommand {
-    static let configuration = CommandConfiguration(
-        commandName: "install-root", abstract: "Internal privileged CFW disk install",
-        shouldDisplay: false,
-    )
-
-    @Argument(help: "VM bundle path") var bundle: String
-    @Option(help: "Resource base") var resources: String
-    @Option(name: .customLong("work-parent"), help: "Root-owned private CFW temporary directory")
-    var workParent = VPhoneCustomFirmwareInstaller.defaultWorkParent
-
-    func run() throws {
-        try VPhoneCustomFirmwareInstaller(
-            bundle: URL(fileURLWithPath: bundle),
-            resources: VPhoneResources(base: URL(fileURLWithPath: resources)),
-            workParent: workParent,
-        ).run()
     }
 }

@@ -151,7 +151,7 @@ extension CryptexFilesystemPatcher {
             // Included in createTrustcache's scan of the finished filesystem.
             _ = try confined.directory("usr/lib/vphone", create: true)
             try confined.replaceFile("usr/lib/vphone/libswiftCompatibilitySpan.dylib",
-                                     fromFileAt: VPhoneGuestBinaries.resolve("libswiftCompatibilitySpan.dylib"),
+                                     fromFileAt: VPhoneGuestBinaries.resolve("libswiftCompatibilitySpan.dylib", resources: resources),
                                      mode: 0o755, owner: (0, 0))
         }
         try confined.replaceFile("usr/bin/vphoned", fromFileAt: vphonedBin, mode: 0o755, owner: (0, 0))
@@ -165,7 +165,7 @@ extension CryptexFilesystemPatcher {
     /// that VM. vphoned is cross-compiled at build time now
     /// by the Xcode guest target and staged into the bundle.
     func stageVphoned(to vphonedBin: URL) throws {
-        let prebuilt = try VPhoneGuestBinaries.resolve(VPhoneResources.vphonedName(for: guestFamily))
+        let prebuilt = try VPhoneGuestBinaries.resolve(VPhoneResources.vphonedName(for: guestFamily), resources: resources)
         try FileManager.default.copyItem(at: prebuilt, to: vphonedBin)
     }
 
